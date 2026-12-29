@@ -27,6 +27,26 @@ The checkout folder name is arbitrary — launchers resolve sibling
 from your checkout root. A fresh clone has no `.venv`, certs, ROMs, `mametc2`
 binary, cabinet state or logs.
 
+## Quick launch
+
+From the checkout root, `./entry.sh` prints a menu and launches the existing
+launchers; `./entry.sh <1-5>` dispatches directly (for example `./entry.sh 2`):
+
+| Choice | Game | Launcher |
+| --- | --- | --- |
+| 1 | Time Crisis (1995) | Local Wi-Fi — `play.sh --game timecris` |
+| 2 | Time Crisis II | Solo, Local Wi-Fi — `play-phones.py --mode solo` |
+| 3 | Time Crisis II | Linked (2 players), Local Wi-Fi — `play-phones.py --mode linked` |
+| 4 | Time Crisis II | Solo, ngrok tunnel — `play-ngrok.sh start solo` |
+| 5 | Time Crisis II | Linked (2 players), ngrok tunnel — `play-ngrok.sh start linked` |
+| q | Quit | — |
+
+It can be run from any directory: `entry.sh` uses a sibling `timecris-gyro/`
+when present, or the app directory itself when copied there. It checks the
+selected launcher and app `.venv/bin/python` before `exec`ing and points to the
+prerequisites below if setup is missing. For ngrok sessions, stop with
+`cd timecris-gyro && ./play-ngrok.sh stop` when finished.
+
 ## 2. Prerequisites (macOS arm64)
 
 - **Xcode Command Line Tools:** `xcode-select --install` (`clang`, `make`, `git`).
