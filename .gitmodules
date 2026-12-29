@@ -1,0 +1,3 @@
+[submodule "tc2-mac/src"]
+	path = tc2-mac/src
+	url = https://github.com/pocketjazzy/MAME-TC2-Public

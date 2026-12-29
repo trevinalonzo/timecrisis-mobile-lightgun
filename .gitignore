@@ -1,0 +1,54 @@
+# --- Python venvs / bytecode / tool caches ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Node ---
+node_modules/
+npm-debug.log*
+
+# --- Credentials, certificates, private keys, env files ---
+certs/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+.env
+.env.*
+
+# --- Logs ---
+*.log
+logs/
+logs-clone.txt
+
+# --- ROMs (separately supplied, never committed) ---
+roms/
+*.zip
+*.chd
+*.7z
+
+# --- Runtime state / MAME cabinet state ---
+cabinets/
+cfg/
+nvram/
+*.nv
+snap/
+state/
+input/
+phone-session-*/
+live-ngrok*
+calibration.json
+mame-timecris-gyro.log
+
+# --- Generated verification output, snapshots, test screenshots ---
+timecris-gyro/docs/aim-preview-*.png
+tc2-mac/verify/*/
+tc2-mac/verify/*.log
+verify/*/
+*.tmp
+*.DS_Store

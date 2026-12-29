@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --ink:#090b0e;
+    --panel:#10151b;
+    --line:rgba(255,255,255,.09);
+    --line2:rgba(255,255,255,.16);
+    --fg:#f4f6f8;
+    --muted:#9aa4b0;
+    --muted2:#7d8793;
+    --gold:#f2c14e;
+    --gold-bright:#ffd76a;
+    --red:#ff6b5e;
+    --blue:#55a6ff;
+    --green:#7ee2a8;
+  }
+  * { box-sizing:border-box; }
+  html { min-height:100%; }
+  body {
+    margin:0;
+    min-height:100vh;
+    background:radial-gradient(1200px 640px at 50% -12%, #131a22 0%, #0a0d11 56%, #07090c 100%);
+    background-attachment:fixed;
+    color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-variant-numeric:tabular-nums;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  .shell {
+    width:100%;
+    max-width:1680px;
+    min-height:100vh;
+    margin:0 auto;
+    padding:20px clamp(14px, 2.2vw, 34px) 18px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    gap:12px;
+  }
+  .sr-only {
+    position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+  }
+  .hidden { display:none !important; }
+
+  /* Header: mark + restrained white lockup, segmented mode control */
+  .top { display:flex; align-items:center; justify-content:space-between; gap:14px 24px; flex-wrap:wrap; min-height:44px; }
+  .brand { display:flex; align-items:center; gap:12px; min-width:0; }
+  .mark { width:28px; height:28px; flex:none; display:block; }
+  .brand-text { display:flex; align-items:baseline; gap:9px; white-space:nowrap; }
+  .brand-game { font-size:clamp(19px, 1.65vw, 24px); font-weight:700; letter-spacing:-.015em; color:#fff; }
+  .brand-sep { font-size:clamp(17px, 1.45vw, 21px); font-weight:400; color:var(--muted2); }
+  .brand-section { font-size:clamp(19px, 1.65vw, 24px); font-weight:500; letter-spacing:-.01em; color:#dde3e9; }
+  .modebar { display:flex; align-items:center; gap:10px; margin-left:auto; flex-wrap:wrap; justify-content:flex-end; }
+  .segmented {
+    display:inline-flex; padding:3px; gap:2px;
+    background:#0c1015; border:1px solid var(--line); border-radius:12px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04), 0 8px 20px rgba(0,0,0,.25);
+  }
+  .modebtn {
+    appearance:none; border:0; background:transparent; color:var(--muted);
+    font:inherit; font-size:13.5px; font-weight:650; letter-spacing:.01em;
+    display:inline-flex; align-items:center; gap:7px;
+    padding:7px 13px; border-radius:9px; cursor:pointer;
+    transition:background .15s ease, color .15s ease, box-shadow .15s ease;
+  }
+  .modebtn svg { width:17px; height:17px; flex:none; display:block; }
+  .modebtn:hover:not(:disabled) { color:#fff; background:rgba(255,255,255,.055); }
+  .modebtn.active { background:#f2f4f6; color:#0b0e12; box-shadow:0 1px 2px rgba(0,0,0,.45); }
+  .modebtn.active:hover:not(:disabled) { background:#fff; color:#0b0e12; }
+  .modebtn:disabled { cursor:not-allowed; }
+  .modebtn:disabled:not(.active) { color:#5c6570; }
+  .modebtn.active:disabled { background:#d9dde2; color:#11151a; }
+  .modebtn:focus-visible, .help summary:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+  .modeLock {
+    display:inline-flex; align-items:center; gap:5px;
+    font-size:10.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase;
+    color:var(--gold); border:1px solid rgba(242,193,78,.32);
+    background:rgba(242,193,78,.08); border-radius:999px; padding:4px 9px;
+  }
+  .modeLock svg { width:11px; height:11px; display:block; }
+  .modeLock[hidden] { display:none; }
+  .modeStatus { font-size:12px; font-weight:600; color:var(--gold-bright); max-width:240px; }
+  .modeStatus:empty { display:none; }
+
+  /* One concise phase cue with real ready count + gate progress */
+  .phasebar { display:flex; flex-direction:column; gap:7px; }
+  .phaseRow { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  #phase {
+    font-size:clamp(14px, 1.12vw, 16px); font-weight:600; color:#e9edf1;
+    letter-spacing:.005em; min-height:1.35em; line-height:1.35;
+  }
+  body.offline #phase { color:var(--gold-bright); }
+  #progressWrap {
+    height:3px; border-radius:999px; background:rgba(255,255,255,.08);
+    overflow:hidden;
+  }
+  #progressBar {
+    height:100%; width:0%; border-radius:999px;
+    background:linear-gradient(90deg, #d7a736, #ffd76a);
+    transition:width .08s linear;
+  }
+
+  /* Player stations */
+  .cabs { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:clamp(16px, 1.6vw, 24px); align-items:stretch; }
+  .cabs.solo { grid-template-columns:minmax(0,1fr); justify-items:center; }
+  .slot {
+    position:relative; min-width:0;
+    background:linear-gradient(180deg, rgba(255,255,255,.025), transparent 130px), var(--panel);
+    border:1px solid var(--line);
+    border-top-color:var(--accent-line, var(--line2));
+    border-radius:16px;
+    padding:clamp(12px, 1.2vw, 18px) clamp(13px, 1.35vw, 20px) clamp(13px, 1.35vw, 20px);
+    box-shadow:0 22px 50px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .slot.red { --accent:var(--red); --accent-soft:rgba(255,107,94,.14); --accent-line:rgba(255,107,94,.55); }
+  .slot.blue { --accent:var(--blue); --accent-soft:rgba(85,166,255,.14); --accent-line:rgba(85,166,255,.55); }
+  .cabs.solo .slot { width:min(100%, 880px, calc((100vh - 380px) * 1.3333 + 258px)); }
+  body[data-mode="solo"] .top,
+  body[data-mode="solo"] .phasebar,
+  body[data-mode="solo"] .footer {
+    width:min(100%, 880px, calc((100vh - 380px) * 1.3333 + 258px));
+    margin-left:auto; margin-right:auto;
+  }
+
+  .station-head { display:flex; align-items:center; justify-content:space-between; gap:10px 14px; margin-bottom:10px; min-height:34px; }
+  .player { display:flex; align-items:baseline; gap:9px; min-width:0; }
+  .player-name { font-size:clamp(17px, 1.35vw, 20px); font-weight:700; letter-spacing:-.01em; color:#fff; white-space:nowrap; }
+  .player-tag { font-size:10.5px; font-weight:700; letter-spacing:.13em; color:var(--accent); text-transform:uppercase; white-space:nowrap; }
+  .pstate {
+    display:inline-flex; align-items:center; gap:6px;
+    font-size:11.5px; font-weight:650; letter-spacing:.02em; color:#cfd6de;
+    background:rgba(255,255,255,.045); border:1px solid var(--line);
+    border-radius:999px; padding:4px 10px 4px 8px; white-space:nowrap; min-height:24px;
+  }
+  .pstate::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--muted2); flex:none; }
+  .pstate[data-state="pairing"] { color:#e6ebf0; }
+  .pstate[data-state="calibrating"] { color:#fff; }
+  .pstate[data-state="calibrating"]::before { background:var(--gold-bright); box-shadow:0 0 8px rgba(255,215,106,.7); }
+  .pstate[data-state="stale"] { color:var(--gold-bright); border-color:rgba(242,193,78,.3); }
+  .pstate[data-state="stale"]::before { background:var(--gold); }
+  .pstate[data-state="ready"] { color:#bff4d4; border-color:rgba(126,226,168,.35); background:rgba(126,226,168,.08); }
+  .pstate[data-state="ready"]::before { background:var(--green); box-shadow:0 0 8px rgba(126,226,168,.6); }
+  .pstate[data-state="playing"] { color:#fff; border-color:rgba(255,255,255,.2); }
+  .pstate[data-state="playing"]::before { background:var(--accent); box-shadow:0 0 8px var(--accent); }
+  .pstate[data-state="ended"] { color:var(--muted); }
+  .pstate[data-state="offline"] { color:#ffb0aa; border-color:rgba(255,107,94,.32); }
+  .pstate[data-state="offline"]::before { background:var(--red); }
+
+  .station-body { display:grid; grid-template-columns:clamp(168px, 12.5vw, 224px) minmax(0,1fr); gap:8px clamp(16px, 1.5vw, 24px); align-items:center; }
+  .qrcol { min-width:0; display:flex; flex-direction:column; align-items:flex-start; }
+  .qrbox {
+    background:#fff; width:100%; max-width:224px;
+    padding:clamp(9px, .82vw, 12px); border-radius:10px; line-height:0;
+    box-shadow:0 6px 20px rgba(0,0,0,.35);
+  }
+  .qrbox svg { display:block; width:100%; height:auto; }
+  .qrcap { margin-top:8px; font-size:11.5px; font-weight:600; color:#dfe4ea; line-height:1.3; }
+  .qrnet { margin-top:3px; font-size:10.5px; color:var(--muted); line-height:1.3; }
+
+  .fieldcol { min-width:0; display:flex; flex-direction:column; }
+  .stepcue { display:flex; align-items:baseline; justify-content:space-between; gap:10px; height:30px; line-height:30px; padding:0 clamp(34px, 3.2vw, 46px); }
+  .steptext { font-size:clamp(15px, 1.14vw, 17px); font-weight:700; color:#fff; letter-spacing:-.005em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stepcount { font-size:12px; font-weight:650; color:var(--gold-bright); white-space:nowrap; }
+  .rectwrap { display:flex; justify-content:center; }
+  .rect {
+    position:relative; width:calc(100% - 34px); aspect-ratio:4 / 3;
+    border:1px solid var(--accent); border-radius:3px;
+    background-color:#0c0f14;
+    background-image:
+      radial-gradient(circle at 50% 50%, rgba(255,255,255,.028), transparent 68%),
+      linear-gradient(to right, rgba(255,255,255,.038) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.038) 1px, transparent 1px);
+    background-size:100% 100%, 12.5% 12.5%, 12.5% 12.5%;
+    box-shadow:0 0 0 1px rgba(0,0,0,.6), inset 0 0 30px rgba(0,0,0,.35), 0 0 26px -14px var(--accent);
+  }
+  .rect.blue { border-color:var(--blue); }
+  /* Quiet registration marks inset from the true-corner targets. */
+  .reg { position:absolute; width:10px; height:10px; border:0 solid rgba(255,255,255,.3); pointer-events:none; z-index:1; }
+  .reg.tl { left:12px; top:12px; border-left-width:1px; border-top-width:1px; }
+  .reg.tr { right:12px; top:12px; border-right-width:1px; border-top-width:1px; }
+  .reg.br { right:12px; bottom:12px; border-right-width:1px; border-bottom-width:1px; }
+  .reg.bl { left:12px; bottom:12px; border-left-width:1px; border-bottom-width:1px; }
+
+  /* Five high-contrast ring targets, no letters over reticles. */
+  .target {
+    position:absolute; transform:translate(-50%,-50%); display:block;
+    width:clamp(22px, 2.3vw, 32px); aspect-ratio:1; border-radius:50%;
+    border:2px solid rgba(255,255,255,.72); background:rgba(7,9,12,.55);
+    box-shadow:0 0 0 1px rgba(0,0,0,.7);
+    z-index:2;
+    transition:border-color .18s ease, background .18s ease, box-shadow .18s ease, opacity .18s ease;
+  }
+  .target::after {
+    content:""; position:absolute; left:50%; top:50%; width:4px; height:4px;
+    margin:-2px 0 0 -2px; border-radius:50%; background:rgba(255,255,255,.6);
+  }
+  .target.center { left:50%; top:50%; }
+  /* Corner targets sit on the rectangle's true corners (not inset). */
+  .target.tl { left:0; top:0; }
+  .target.tr { left:100%; top:0; }
+  .target.br { left:100%; top:100%; }
+  .target.bl { left:0; top:100%; }
+  .target.done { opacity:.42; border-color:var(--accent); background:var(--accent-soft); }
+  .target.done::after { background:var(--accent); }
+  .target.requested {
+    border:3px solid var(--gold-bright); background:rgba(255,215,106,.16);
+    box-shadow:0 0 0 3px rgba(0,0,0,.65), 0 0 0 6px rgba(255,215,106,.28), 0 0 26px 5px rgba(255,196,60,.65);
+    animation:reqPulse 1.25s ease-in-out infinite; z-index:3;
+  }
+  .target.requested::after { background:#fff; box-shadow:0 0 8px #fff; }
+  @keyframes reqPulse {
+    0%,100% { box-shadow:0 0 0 3px rgba(0,0,0,.65), 0 0 0 6px rgba(255,215,106,.26), 0 0 20px 4px rgba(255,196,60,.55); }
+    50% { box-shadow:0 0 0 3px rgba(0,0,0,.65), 0 0 0 8px rgba(255,215,106,.34), 0 0 30px 8px rgba(255,196,60,.78); }
+  }
+
+  .sightHint {
+    position:absolute; left:50%; bottom:8px; transform:translateX(-50%);
+    max-width:calc(100% - 76px); text-align:center; pointer-events:none;
+    font-size:10.5px; font-weight:600; line-height:1.25; color:#fff;
+    background:rgba(6,8,11,.82); border:1px solid rgba(255,255,255,.3);
+    border-radius:7px; padding:3px 7px; z-index:4;
+  }
+  /* Hollow moving white preview diamond (distinct from static ring targets). */
+  .sight {
+    position:absolute; left:50%; top:50%; width:0; height:0; pointer-events:none;
+    z-index:6; transition:left .045s linear, top .045s linear;
+  }
+  .sightRing {
+    position:absolute; left:0; top:0; width:15px; height:15px;
+    transform:translate(-50%,-50%) rotate(45deg); background:transparent;
+    border:2.5px solid #fff; border-radius:2px;
+    box-shadow:0 0 0 2px rgba(0,0,0,.85), 0 0 0 4px rgba(255,255,255,.18);
+  }
+  .sightTag {
+    position:absolute; left:0; top:18px; transform:translateX(-50%);
+    white-space:nowrap; font-size:10px; font-weight:700; letter-spacing:.03em;
+    color:#fff; background:rgba(6,8,11,.9); border:1px solid rgba(255,255,255,.6);
+    border-radius:5px; padding:2px 6px;
+  }
+  .sight.tag-left .sightTag { transform:translateX(-4px); }
+  .sight.tag-right .sightTag { transform:translateX(calc(-100% + 4px)); }
+  .sight.tag-above .sightTag { top:auto; bottom:18px; }
+  .instruction {
+    margin-top:8px; min-height:2.7em; display:flex; align-items:flex-start;
+    padding:0 clamp(34px, 3.2vw, 46px);
+    font-size:clamp(12.5px, 1vw, 14px); line-height:1.35; color:#dfe5eb; font-weight:500;
+  }
+
+  /* Help disclosure */
+  .help { margin:0; }
+  .help summary {
+    list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:7px;
+    font-size:12px; font-weight:650; color:#b7c0ca; padding:4px 0; user-select:none;
+  }
+  .help summary::-webkit-details-marker { display:none; }
+  .help summary::before {
+    content:""; width:6px; height:6px;
+    border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
+    transform:rotate(-45deg); transition:transform .15s ease;
+  }
+  .help[open] summary::before { transform:rotate(45deg); }
+  .help summary:hover { color:#fff; }
+  .howto-body {
+    margin-top:8px; padding:13px 16px 14px; border-radius:12px;
+    background:rgba(255,255,255,.025); border:1px solid var(--line);
+    font-size:12.5px; line-height:1.5; color:#c3cbd4; max-width:1180px;
+  }
+  .howto-body ol { margin:0; padding-left:18px; display:grid; gap:5px; }
+  .howto-body li b { color:#f2f4f6; font-weight:650; }
+
+  body.offline .rect { opacity:.55; }
+  body.offline-persistent .qrcol { visibility:hidden; }
+  body.offline-persistent .modeLock { display:none !important; }
+
+  @media (max-width: 900px) {
+    .shell { justify-content:flex-start; padding-top:16px; }
+    .cabs { grid-template-columns:minmax(0,1fr); }
+    .cabs.solo .slot { width:100%; }
+    body[data-mode="solo"] .top,
+    body[data-mode="solo"] .phasebar,
+    body[data-mode="solo"] .footer { width:100%; }
+    .station-body { grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
+    .qrcol { flex-direction:row; align-items:center; gap:12px; flex-wrap:wrap; }
+    .qrbox { width:132px; max-width:132px; padding:8px; flex:none; }
+    .qrcap { margin-top:0; }
+    .qrnet { flex-basis:100%; margin-top:0; }
+    .rect { width:calc(100% - 28px); }
+  }
+  @media (max-width: 520px) {
+    .stepcue, .instruction { padding:0 26px; }
+    .brand-text { flex-wrap:wrap; row-gap:0; }
+    .modebar { width:100%; margin-left:0; justify-content:flex-start; }
+    .segmented { width:100%; }
+    .modebtn { flex:1; justify-content:center; }
+    .stepcue { height:auto; min-height:30px; line-height:1.25; align-items:baseline; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration:.01ms !important; animation-iteration-count:1 !important;
+      transition-duration:.01ms !important; scroll-behavior:auto !important;
+    }
+    .target.requested { animation:none; }
+    .sight { transition:none; }
+  }
+</style>
+</head>
+<body data-mode="__MODE__">
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="10.5" fill="none" stroke="#e7b84b" stroke-width="1.4"/>
+        <path d="M16 3v7.5M16 21.5V29M3 16h7.5M21.5 16H29" fill="none" stroke="#e7b84b" stroke-width="1.4" stroke-linecap="round"/>
+        <circle cx="16" cy="16" r="1.8" fill="#f2c14e"/>
+      </svg>
+      <div class="brand-text">
+        <span class="brand-game">Time Crisis II</span>
+        <span class="brand-sep" aria-hidden="true">/</span>
+        <span class="brand-section">Calibration</span>
+      </div>
+    </div>
+    <div class="modebar" id="modebar" role="group" aria-label="Session mode">
+      <div class="segmented">
+        <button type="button" class="modebtn__SOLO_ACTIVE__" id="mode-solo" data-mode="solo" aria-pressed="__SOLO_PRESSED__"__DIS__>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="1.75" width="8" height="14.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8.6 13.9h2.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M4.5 17.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".55"/></svg>
+          <span>Solo</span>
+        </button>
+        <button type="button" class="modebtn__LINKED_ACTIVE__" id="mode-linked" data-mode="linked" aria-pressed="__LINKED_PRESSED__"__DIS__>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.75" y="3" width="6.5" height="12" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11.75" y="3" width="6.5" height="12" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 12.6h0M15 12.6h0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Linked</span>
+        </button>
+      </div>
+      <span class="modeLock" id="modeLock" aria-live="polite"__LOCK_HIDDEN__>
+        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="5.4" width="7.6" height="5.2" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M3.9 5.4V3.9a2.1 2.1 0 0 1 4.2 0v1.5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+        <span>Locked</span>
+      </span>
+      <span class="modeNote sr-only" id="modeNote">__MODE_NOTE__</span>
+      <span class="modeStatus" id="modeStatus" role="status"></span>
+    </div>
+  </header>
+
+  <div class="phasebar">
+    <div class="phaseRow">
+      <div id="phase">__PHASE__</div>
+    </div>
+    <div id="progressWrap" role="progressbar" aria-label="Launch readiness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progressBar"></div></div>
+  </div>
+
+  <main class="cabs __MODE__">__CARDS__
+  </main>
+
+  <footer class="footer">
+__HELP__
+  </footer>
+</div>
+<script>
+(function () {
+  var parts = location.pathname.split("/").filter(Boolean);
+  var key = parts.length >= 2 ? parts[1] : "";
+  var PAGE_MODE = document.body.getAttribute("data-mode") === "solo" ? "solo" : "linked";
+  var SIDES = __SIDES__;
+  var STEP_NAMES = ["Center", "Top left", "Top right", "Bottom right", "Bottom left"];
+  var POLL_MS = 50;              // ~20 Hz local loopback status poll
+  var PREVIEW_HIDE_AGE_MS = 350; // hide before the server's ~400 ms cutoff
+  var OFFLINE_MS = 350;
+  var OFFLINE_PERSIST_MS = 1500;
+  var OFFLINE_BACKOFF_MIN_MS = 150;
+  var OFFLINE_BACKOFF_MAX_MS = 1000;
+  var phaseEl = document.getElementById("phase");
+  var progressWrap = document.getElementById("progressWrap");
+  var bar = document.getElementById("progressBar");
+  var modeNote = document.getElementById("modeNote");
+  var modeStatus = document.getElementById("modeStatus");
+  var modeLock = document.getElementById("modeLock");
+  var modeButtons = document.querySelectorAll(".modebtn");
+  var sight = {}, hint = {}, targetEls = {}, tagEls = {};
+  var statusEl = {}, instructionEl = {}, stepEl = {}, stepCountEl = {};
+  var lastStepKey = {}, lastPreviewKey = {}, lastBarPct = null;
+  var lastModeNote = "";
+  var modeBusy = false;
+  var modeReloading = false;
+  var offline = false;
+  var offlineSince = 0;
+  var offlineStage = 0;
+  var offlineDelay = 0;
+  for (var si = 0; si < SIDES.length; si++) {
+    var side = SIDES[si];
+    sight[side] = document.getElementById("sight-" + side);
+    hint[side] = document.getElementById("hint-" + side);
+    tagEls[side] = document.getElementById("sightTag-" + side);
+    statusEl[side] = document.getElementById("status-" + side);
+    instructionEl[side] = document.getElementById("instruction-" + side);
+    stepEl[side] = document.getElementById("step-" + side);
+    stepCountEl[side] = document.getElementById("stepCount-" + side);
+    targetEls[side] = Array.prototype.slice.call(
+      document.querySelectorAll(".slot." + side + " .target"));
+  }
+  var nowMs = (typeof performance !== "undefined" && performance.now)
+    ? function () { return performance.now(); }
+    : function () { return Date.now(); };
+  var lastStatusAt = 0;
+  var pollTimer = null;
+  var inFlight = false;
+
+  function setText(el, value) {
+    if (el && el.textContent !== value) el.textContent = value;
+  }
+  function toggleClass(el, cls, on) {
+    if (!el) return;
+    var has = el.classList.contains(cls);
+    if (on && !has) el.classList.add(cls);
+    else if (!on && has) el.classList.remove(cls);
+  }
+  function setAttr(el, name, value) {
+    if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+  function hideSight(side) {
+    var m = sight[side];
+    if (!m) return;
+    toggleClass(m, "hidden", true);
+    setAttr(m, "aria-hidden", "true");
+  }
+  function hideAllSights() {
+    for (var i = 0; i < SIDES.length; i++) hideSight(SIDES[i]);
+  }
+  function showHint(side, visible) {
+    toggleClass(hint[side], "hidden", !visible);
+  }
+  function validPreview(p) {
+    return !!(p && typeof p === "object" &&
+      typeof p.x === "number" && Number.isFinite(p.x) && p.x >= 0 && p.x <= 1 &&
+      typeof p.y === "number" && Number.isFinite(p.y) && p.y >= 0 && p.y <= 1);
+  }
+  function applyPreview(side, s) {
+    var m = sight[side];
+    var p = s && s.paired ? s.preview : null;
+    var usable = validPreview(p) &&
+      !(typeof p.age_ms === "number" && p.age_ms > PREVIEW_HIDE_AGE_MS);
+    if (!m) return;
+    if (!usable) {
+      hideSight(side);
+      showHint(side, !!(s && s.paired && !s.calibrated));
+      lastPreviewKey[side] = "";
+      return;
+    }
+    showHint(side, false);
+    var left = (p.x * 100).toFixed(3) + "%";
+    var top = (p.y * 100).toFixed(3) + "%";
+    if (m.style.left !== left) m.style.left = left;
+    if (m.style.top !== top) m.style.top = top;
+    var tag = tagEls[side];
+    if (tag) setText(tag, p.approximate ? "Approx. aim" : "Aim");
+    var nearL = p.x < 0.17, nearR = p.x > 0.83, nearB = p.y > 0.78;
+    var pcls = (nearL ? "l" : nearR ? "r" : "c") + (nearB ? "a" : "b");
+    if (lastPreviewKey[side] !== pcls) {
+      lastPreviewKey[side] = pcls;
+      toggleClass(m, "tag-left", nearL);
+      toggleClass(m, "tag-right", nearR);
+      toggleClass(m, "tag-above", nearB);
+    }
+    setAttr(m, "aria-label",
+      (side === "red" ? "RED P1" : "BLUE P2") + " rough sight at " +
+      p.x.toFixed(3) + ", " + p.y.toFixed(3) +
+      (p.approximate ? " (approx. aim)" : ""));
+    toggleClass(m, "hidden", false);
+    setAttr(m, "aria-hidden", "false");
+  }
+  function stepNumber(s) {
+    return (s && s.paired && typeof s.step === "number" &&
+      Number.isInteger(s.step) && s.step >= 0 && s.step <= 4) ? s.step : null;
+  }
+  function applyStep(side, s) {
+    var calibrated = !!(s && s.paired && s.calibrated);
+    var step = stepNumber(s);
+    var skey = step !== null ? "s" + step : (calibrated ? "all" : "none");
+    if (lastStepKey[side] === skey) return;
+    lastStepKey[side] = skey;
+    var els = targetEls[side] || [];
+    for (var i = 0; i < els.length; i++) {
+      var done = step !== null ? i < step : calibrated;
+      var req = step !== null && i === step;
+      toggleClass(els[i], "done", done);
+      toggleClass(els[i], "requested", req);
+      if (req) setAttr(els[i], "aria-current", "step");
+      else if (els[i].hasAttribute("aria-current")) els[i].removeAttribute("aria-current");
+    }
+    if (step !== null) {
+      setText(stepEl[side], "Aim at: " + STEP_NAMES[step]);
+      setText(stepCountEl[side], (step + 1) + " / 5");
+    } else {
+      setText(stepEl[side], "");
+      setText(stepCountEl[side], "");
+    }
+  }
+  function recoveryInfo(s) {
+    if (!s.paired)
+      return { status: "Disconnected", state: "offline",
+        instruction: "Phone disconnected — reconnect it, or rescan this QR to resume." };
+    if (!s.calibrated) {
+      if (stepNumber(s) !== null)
+        return { status: "Recalibrating", state: "calibrating",
+          instruction: "Point the phone at the gold ring, then tap CAPTURE to finish recalibrating." };
+      return { status: "Recalibrating", state: "calibrating",
+        instruction: "Tap RECALIBRATE on the phone and capture the five rings, then aim here to resume." };
+    }
+    if (!s.fresh)
+      return { status: "Aim again", state: "stale",
+        instruction: "Aim the phone steadily at this field to resume." };
+    return null;
+  }
+  function slotInfo(s, snap, mode, side) {
+    if (!s) return { status: "Offline", state: "offline", instruction: "Waiting for phone status." };
+    if (snap.phase === "exited")
+      return { status: "Game ended", state: "ended", instruction: "Close the game window normally to finish." };
+    if (snap.phase === "playing" || snap.phase === "launching") {
+      var rec = recoveryInfo(s);
+      if (rec) return rec;
+      if (snap.phase === "playing")
+        return { status: "Playing", state: "playing", instruction: "Drag the game window onto this field." };
+      return { status: "Starting", state: "ready", instruction: "Game is starting — keep the phone aimed." };
+    }
+    if (!s.paired)
+      return { status: "Scan to pair", state: "pairing", instruction: "Scan the QR with your phone's camera." };
+    if (!s.calibrated) {
+      if (stepNumber(s) !== null)
+        return { status: "Calibrating", state: "calibrating", instruction: "Point the phone at the gold ring, then tap CAPTURE." };
+      return { status: "Calibrate", state: "calibrating", instruction: "On the phone, tap ENABLE MOTION, then RECALIBRATE." };
+    }
+    if (!s.fresh)
+      return { status: "Aim again", state: "stale", instruction: "Aim the phone steadily at this field to resume." };
+    if (snap.both_ready)
+      return { status: "Ready", state: "ready", instruction: "Keep aiming — the game starts automatically." };
+    if (mode === "solo")
+      return { status: "Ready", state: "ready", instruction: "Hold steady — the game starts automatically." };
+    var other = null;
+    for (var i = 0; i < snap.slots.length; i++) {
+      if (snap.slots[i].side !== side) other = snap.slots[i];
+    }
+    var who = side === "red" ? "Player 2" : "Player 1";
+    var reason = "ready";
+    if (!other || !other.paired) reason = "scan";
+    else if (!other.calibrated) reason = "calibrate";
+    else if (!other.fresh) reason = "aim";
+    var phrases = {
+      scan: "Ready — waiting for " + who + " to scan.",
+      calibrate: "Ready — waiting for " + who + " to calibrate.",
+      aim: "Ready — waiting for " + who + " to aim.",
+      ready: "Ready — waiting for " + who + "."
+    };
+    return { status: "Ready", state: "ready", instruction: phrases[reason] };
+  }
+  function playerLabel(side) {
+    return side === "red" ? "Player 1" : "Player 2";
+  }
+  function slotRecoveryText(s) {
+    if (!s || !s.paired) return "reconnect";
+    if (!s.calibrated) return "recalibrate";
+    if (!s.fresh) return "aim again";
+    return "";
+  }
+  function applyPhase(snap, mode) {
+    var total = SIDES.length;
+    var readyCount = 0;
+    var pairedCount = 0;
+    var calibrating = [];
+    var labels = {};
+    for (var i = 0; i < snap.slots.length; i++) {
+      var slot = snap.slots[i];
+      labels[slot.side] = slot;
+      if (slot.ready) readyCount++;
+      if (slot.paired) pairedCount++;
+      if (slot.paired && !slot.calibrated) calibrating.push(slot.side);
+    }
+    var gateMs = Math.max(1, snap.gate_ms || 500);
+    var pct = 0;
+    var phaseText;
+    if (snap.phase === "exited") {
+      phaseText = "GAME ENDED — closing down.";
+      pct = 100;
+    } else if (snap.phase === "playing" || snap.phase === "launching") {
+      var needing = [];
+      for (var ri = 0; ri < SIDES.length; ri++) {
+        var rs = labels[SIDES[ri]];
+        var rec = slotRecoveryText(rs);
+        if (rec) needing.push(playerLabel(SIDES[ri]) + " to " + rec);
+      }
+      if (snap.phase === "playing") {
+        if (needing.length) phaseText = "PLAYING — waiting for " + needing.join(", ") + ".";
+        else phaseText = mode === "solo"
+          ? "PLAYING — Player 1 is live."
+          : "PLAYING — both players are live.";
+        pct = 100;
+      } else {
+        phaseText = needing.length
+          ? "LAUNCHING — waiting for " + needing.join(", ") + "."
+          : "LAUNCHING — keep aiming.";
+        pct = Math.max(0, Math.min(100, (snap.progress_ms || 0) * 100 / gateMs));
+      }
+    } else if (snap.both_ready) {
+      phaseText = readyCount + " of " + total + " ready — launching…";
+      pct = Math.max(0, Math.min(100, (snap.progress_ms || 0) * 100 / gateMs));
+    } else if (mode === "solo") {
+      var red = labels[SIDES[0]];
+      if (readyCount >= 1) phaseText = "1 of 1 ready — keep aiming.";
+      else if (red && red.paired && !red.calibrated) phaseText = "Calibrating the RED phone — 0 of 1 ready.";
+      else if (red && red.paired && !red.fresh) phaseText = "Aim the RED phone — 0 of 1 ready.";
+      else phaseText = "Waiting for the RED phone — 0 of 1 ready.";
+    } else if (readyCount === 1) {
+      var waitingSide = (labels[SIDES[0]] && labels[SIDES[0]].ready) ? SIDES[1] : SIDES[0];
+      var waitingSlot = labels[waitingSide];
+      var waitingSub = !waitingSlot || !waitingSlot.paired ? "scan" :
+        !waitingSlot.calibrated ? "calibrate" :
+        !waitingSlot.fresh ? "aim" : "";
+      phaseText = "1 of 2 ready — waiting for Player " +
+        (waitingSide === "red" ? "1" : "2") +
+        (waitingSub ? " to " + waitingSub : "") + ".";
+    } else if (readyCount >= 2) {
+      phaseText = "2 of 2 ready — keep aiming.";
+    } else if (calibrating.length) {
+      if (calibrating.length === 1)
+        phaseText = "Calibrating " + playerLabel(calibrating[0]) + " — 0 of 2 ready.";
+      else phaseText = "Calibrating phones — 0 of 2 ready.";
+    } else if (pairedCount > 0) {
+      var aiming = [];
+      for (var ai = 0; ai < SIDES.length; ai++) {
+        var as = labels[SIDES[ai]];
+        if (as && as.paired && as.calibrated && !as.fresh)
+          aiming.push(playerLabel(SIDES[ai]));
+      }
+      phaseText = aiming.length === 1
+        ? "Aim " + aiming[0] + " — 0 of 2 ready."
+        : "Aim phones — 0 of 2 ready.";
+    } else {
+      phaseText = "Waiting for phones — 0 of 2 ready.";
+    }
+    setText(phaseEl, phaseText);
+    var pctStr = pct.toFixed(1) + "%";
+    if (lastBarPct !== pctStr) {
+      lastBarPct = pctStr;
+      bar.style.width = pctStr;
+    }
+    setAttr(progressWrap, "aria-valuenow", String(Math.round(pct)));
+    toggleClass(document.body, "gate-active",
+      !!snap.both_ready && snap.phase !== "playing" && snap.phase !== "exited");
+  }
+  function applyModeState(snap, mode) {
+    var locked = !!(snap && (snap.mode_locked || snap.launched ||
+      snap.phase === "launching" || snap.phase === "playing" || snap.phase === "exited"));
+    for (var i = 0; i < modeButtons.length; i++) {
+      var b = modeButtons[i];
+      var bm = b.getAttribute("data-mode");
+      var active = bm === mode;
+      toggleClass(b, "active", active);
+      setAttr(b, "aria-pressed", active ? "true" : "false");
+      var blocked = locked || modeBusy;
+      if (b.disabled !== blocked) b.disabled = blocked;
+      toggleClass(b, "disabled", blocked);
+    }
+    if (modeLock) modeLock.hidden = !locked;
+    if (modeNote) {
+      var note = locked
+        ? "Mode locked — a phone has paired or the game is launching."
+        : "Choose before pairing; default Linked. Mode locks once a phone pairs or the game launches.";
+      if (lastModeNote !== note) {
+        lastModeNote = note;
+        setText(modeNote, note);
+      }
+    }
+  }
+  function applyOfflineStage() {
+    if (!offline || offlineStage >= 2) return;
+    if (nowMs() - offlineSince < OFFLINE_PERSIST_MS) return;
+    offlineStage = 2;
+    toggleClass(document.body, "offline-persistent", true);
+    if (modeLock) modeLock.hidden = true;
+    for (var i = 0; i < modeButtons.length; i++) {
+      var b = modeButtons[i];
+      if (!b.disabled) b.disabled = true;
+      toggleClass(b, "disabled", true);
+    }
+    setText(phaseEl, "Offline — open the latest dashboard and rescan the QR codes.");
+    for (var j = 0; j < SIDES.length; j++) {
+      setText(instructionEl[SIDES[j]],
+        "If the session restarted, open the latest dashboard from Terminal and rescan the QR code.");
+    }
+  }
+  function setOffline(on) {
+    if (offline === on) {
+      if (on) applyOfflineStage();
+      return;
+    }
+    offline = on;
+    toggleClass(document.body, "offline", on);
+    if (!on) {
+      offlineStage = 0;
+      offlineSince = 0;
+      offlineDelay = 0;
+      toggleClass(document.body, "offline-persistent", false);
+      return;
+    }
+    offlineStage = 1;
+    offlineSince = nowMs();
+    offlineDelay = OFFLINE_BACKOFF_MIN_MS;
+    lastStatusAt = 0;
+    hideAllSights();
+    for (var hi = 0; hi < SIDES.length; hi++) showHint(SIDES[hi], false);
+    setText(phaseEl, "Reconnecting to play-phones.py…");
+    if (lastBarPct !== "0.0%") { lastBarPct = "0.0%"; bar.style.width = "0.0%"; }
+    setAttr(progressWrap, "aria-valuenow", "0");
+    for (var i = 0; i < SIDES.length; i++) {
+      var side = SIDES[i];
+      setText(statusEl[side], "Reconnecting");
+      setAttr(statusEl[side], "data-state", "offline");
+      setText(instructionEl[side], "Trying to reconnect to play-phones.py — keep this page open.");
+      applyStep(side, null);
+    }
+  }
+  function apply(snap) {
+    if (!snap || !snap.slots) return;
+    if (typeof snap.mode === "string" && snap.mode !== PAGE_MODE) {
+      if (!modeReloading) { modeReloading = true; location.reload(); }
+      return;
+    }
+    if (typeof document !== "undefined" && document.hidden) {
+      hideAllSights();
+      return;
+    }
+    lastStatusAt = nowMs();
+    setOffline(false);
+    var mode = (snap.mode === "solo") ? "solo" : PAGE_MODE;
+    applyModeState(snap, mode);
+    applyPhase(snap, mode);
+    var labels = {};
+    for (var i = 0; i < snap.slots.length; i++) labels[snap.slots[i].side] = snap.slots[i];
+    for (var j = 0; j < SIDES.length; j++) {
+      var side = SIDES[j];
+      var s = labels[side];
+      var info = slotInfo(s, snap, mode, side);
+      var st = statusEl[side];
+      if (st) {
+        setText(st, info.status);
+        setAttr(st, "data-state", info.state);
+      }
+      if (instructionEl[side]) setText(instructionEl[side], info.instruction);
+      applyPreview(side, s);
+      applyStep(side, s);
+    }
+  }
+  function setMode(mode) {
+    if (modeBusy || mode === PAGE_MODE) return;
+    modeBusy = true;
+    applyModeState({ mode_locked: false }, PAGE_MODE);
+    setText(modeStatus, "Switching mode…");
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var abortTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 2500) : null;
+    fetch("/api/mode?key=" + encodeURIComponent(key), {
+      method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-TC2-Dashboard": "1" },
+      body: JSON.stringify({ mode: mode }),
+      signal: ctrl ? ctrl.signal : undefined
+    })
+      .then(function (r) {
+        if (!r.ok) {
+          return r.json().catch(function () { return null; }).then(function (body) {
+            var msg = body && typeof body.message === "string" ? body.message : "";
+            if (r.status === 409) throw new Error(msg || "Mode locked — a phone paired or the game is launching.");
+            if (r.status === 404) throw new Error("Dashboard key no longer valid.");
+            throw new Error(msg || "Could not switch mode.");
+          });
+        }
+        return r.json();
+      })
+      .then(function () {
+        if (abortTimer !== null) clearTimeout(abortTimer);
+        location.reload();
+      })
+      .catch(function (e) {
+        if (abortTimer !== null) clearTimeout(abortTimer);
+        modeBusy = false;
+        setText(modeStatus, (e && e.message) ? e.message : "Could not switch mode.");
+        schedule(0);
+      });
+  }
+  for (var mi = 0; mi < modeButtons.length; mi++) {
+    modeButtons[mi].addEventListener("click", function () {
+      if (this.disabled || modeBusy) return;
+      setMode(this.getAttribute("data-mode"));
+    });
+  }
+  function schedule(delay) {
+    if (pollTimer !== null) clearTimeout(pollTimer);
+    pollTimer = setTimeout(poll, delay);
+  }
+  function poll() {
+    if (inFlight) return;
+    if (typeof document !== "undefined" && document.hidden) {
+      hideAllSights();
+      schedule(500);
+      return;
+    }
+    inFlight = true;
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var abortTimer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 300) : null;
+    fetch("/api/status?key=" + encodeURIComponent(key), {
+      cache: "no-store", signal: ctrl ? ctrl.signal : undefined
+    })
+      .then(function (r) { if (!r.ok) throw new Error("status"); return r.json(); })
+      .then(function (snap) { apply(snap); })
+      .catch(function () { setOffline(true); })
+      .then(function () {
+        if (abortTimer !== null) clearTimeout(abortTimer);
+        inFlight = false;
+        var delay;
+        if (offline) {
+          delay = offlineDelay || OFFLINE_BACKOFF_MIN_MS;
+          offlineDelay = Math.min(OFFLINE_BACKOFF_MAX_MS,
+            Math.max(OFFLINE_BACKOFF_MIN_MS, Math.round(delay * 1.6)));
+        } else {
+          delay = (typeof document !== "undefined" && document.hidden) ? 500 : POLL_MS;
+        }
+        schedule(delay);
+      });
+  }
+  // Watchdog: never leave a marker lingering if polling stalls.
+  setInterval(function () {
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (offline) applyOfflineStage();
+    if (lastStatusAt && nowMs() - lastStatusAt > OFFLINE_MS) hideAllSights();
+  }, 100);
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        hideAllSights();
+        schedule(500);
+      } else {
+        schedule(0);
+      }
+    });
+  }
+  poll();
+})();
+</script>
+</body>
+</html>

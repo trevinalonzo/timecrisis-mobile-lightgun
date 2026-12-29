@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0d12">
+<title>Time Crisis Gyro</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d12; --panel:#141a24; --line:#263349; --fg:#f2f6fb; --muted:#a9bbd2; --ok:#7ef0a2; --warn:#ffcf5c; --bad:#ffb4a2; --accent:#54b7ff; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .hidden { display: none !important; }
+  #app {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    padding:
+      calc(env(safe-area-inset-top, 0px) + 6px)
+      max(10px, env(safe-area-inset-right, 0px))
+      calc(env(safe-area-inset-bottom, 0px) + 8px)
+      max(10px, env(safe-area-inset-left, 0px));
+    gap: clamp(6px, 1.2vh, 8px);
+  }
+  #status {
+    flex: 0 0 auto; padding: 10px 10px 9px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  }
+  #gameLine {
+    text-align: center; font-size: clamp(16px, 4.6vw, 24px); font-weight: 900;
+    letter-spacing: 0.06em; color: #fff;
+  }
+  #modeBadge {
+    margin: 6px auto 0; width: fit-content; max-width: 100%; text-align: center;
+    padding: 5px 10px; border-radius: 8px;
+    background: #3a2408; border: 2px solid #ffcf5c; color: #ffe7a3;
+    font-size: clamp(11px, 3.1vw, 14px); font-weight: 900; letter-spacing: 0.05em;
+  }
+  #prompt {
+    margin-top: 8px; text-align: center;
+    font-size: clamp(17px, 4.8vw, 26px); font-weight: 800; line-height: 1.25;
+    min-height: 1.25em; color: var(--warn); word-wrap: break-word;
+  }
+  /* During gameplay the prompt owns a fixed two-line slot so READY/COVER/
+     PAUSED changes never resize #status or move the FIRE pad. */
+  #app.playing #prompt {
+    height: calc(1.25em * 2); min-height: 0; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; padding: 0 2px;
+  }
+  #app.playing #instructions { display: none; }
+  #prompt.ok { color: var(--ok); }
+  #prompt.empty { color: #c6d4e6; font-weight: 700; font-size: clamp(14px, 3.8vw, 19px); }
+  #chips {
+    margin-top: 8px; display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  }
+  .chip {
+    padding: 4px 4px; border-radius: 999px; background: #1c2635;
+    border: 1px solid #33465f; color: #c3d3e6;
+    font-size: clamp(9px, 2.7vw, 13px); font-weight: 800; letter-spacing: 0.03em;
+    white-space: nowrap; text-align: center; overflow: hidden; text-overflow: ellipsis;
+  }
+  @media (max-width: 380px) {
+    #chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .chip.ok { color: #b9ffd0; border-color: #2f7a4f; background: #0f2a1b; }
+  .chip.warn { color: #ffe0a8; border-color: #7a5a1f; background: #2b2110; }
+  /* Transient feedback is an overlay: it never changes layout height or
+     shifts FIRE/controls while aiming, moving, covering or reloading. */
+  #coverBanner, #sensorWarn {
+    position: fixed; left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    top: 50%; transform: translateY(-50%);
+    z-index: 20; pointer-events: none; margin: 0; text-align: center;
+    border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+  }
+  #coverBanner {
+    padding: 10px 8px;
+    border: 2px solid #ffcf5c;
+    background: #3a2b08; color: #ffe7a3;
+    font-size: clamp(17px, 5.4vw, 28px); font-weight: 900; letter-spacing: 0.08em;
+  }
+  #aimreadout {
+    margin-top: 6px; text-align: center;
+    font-size: 12px; color: #8fa3bc; font-variant-numeric: tabular-nums;
+  }
+  #instructions {
+    margin-top: 7px; text-align: center;
+    font-size: clamp(11px, 3.1vw, 13px); line-height: 1.35; color: var(--muted);
+  }
+  #sensorWarn {
+    padding: 8px 10px; border: 2px solid #7a5a1f;
+    background: rgba(43,33,16,0.97); color: #ffcf5c;
+    font-size: clamp(11px, 3.1vw, 13px); font-weight: 700; line-height: 1.35;
+  }
+
+  #firepad {
+    flex: 1 1 auto; min-height: 104px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 24px;
+    background: radial-gradient(circle at 50% 40%, #2f486a 0%, #172234 72%);
+    border: 3px solid #3f6088;
+    font-size: clamp(40px, 13vw, 92px); font-weight: 900; letter-spacing: 0.08em;
+    color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,0.65);
+    transition: transform 60ms ease, background 60ms ease, border-color 60ms ease;
+    touch-action: none;
+  }
+  #firepad.capture {
+    background: radial-gradient(circle at 50% 40%, #145a3a 0%, #0c2c1e 72%);
+    border-color: #44c884; font-size: clamp(32px, 10vw, 70px);
+  }
+  #firepad.covered {
+    background: radial-gradient(circle at 50% 40%, #4a3a12 0%, #241c09 72%);
+    border-color: #ffcf5c; color: #ffe7a3;
+  }
+  #firepad:active, #firepad.flash {
+    transform: scale(0.985);
+    background: radial-gradient(circle at 50% 40%, #d64545 0%, #7a1f1f 72%);
+    border-color: #ff8080;
+  }
+  #firepad.capture:active, #firepad.capture.flash {
+    background: radial-gradient(circle at 50% 40%, #1f8a58 0%, #0d3a26 72%);
+    border-color: #7ef0a2;
+  }
+  #firepad.disabled { opacity: 0.42; }
+
+  #controls {
+    flex: 0 0 auto; display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  }
+  /* In live play COIN is the only auxiliary control. */
+  #controls.live-controls { grid-template-columns: 1fr; }
+  #controls.live-controls button.ctl {
+    height: clamp(44px, 8vh, 58px);
+    font-size: clamp(11px, 3.2vw, 15px); letter-spacing: 0.08em;
+  }
+  button.ctl {
+    height: clamp(58px, 12vh, 90px);
+    border-radius: 16px; border: 2px solid #3a4e6b; background: #1a2536;
+    color: #f2f6fb; font-size: clamp(13px, 3.8vw, 19px); font-weight: 900;
+    letter-spacing: 0.04em; touch-action: none; padding: 4px;
+  }
+  button.ctl:active { transform: scale(0.97); background: #263a58; }
+  button.ctl.active { background: #2c2410; border-color: #ffcf5c; color: #ffe7a3; }
+  button.ctl.disabled { opacity: 0.45; }
+  #btn-unpair { border-color: #6b3a3a; color: #ffd5cc; }
+
+  /* Calibration focus view: WHERE is the dominant visual on the phone. */
+  #app.calibrating #status { display: none; }
+  #app.calibrating #controls { gap: 6px; }
+  #app.calibrating button.ctl {
+    height: clamp(42px, 7.5vh, 56px);
+    font-size: clamp(11px, 3.2vw, 15px); letter-spacing: 0.05em;
+  }
+  #calibPanel {
+    flex: 1 1 auto; min-height: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: clamp(6px, 1.5vh, 13px); text-align: center; padding: 2px 4px;
+  }
+  #calibContext {
+    font-size: clamp(15px, 4.2vw, 22px); font-weight: 900; letter-spacing: 0.07em;
+    color: #dbe7f5;
+  }
+  #calibContext.red { color: #ff8d8d; }
+  #calibContext.blue { color: #8fbcff; }
+  #calibStep {
+    font-size: clamp(13px, 3.7vw, 19px); font-weight: 900; letter-spacing: 0.09em;
+    color: var(--warn);
+  }
+  #calibWhere {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0; margin: 0; line-height: 0.95; color: #fff;
+    text-shadow: 0 2px 18px rgba(0,0,0,0.75);
+  }
+  #calibArrow {
+    font-size: clamp(42px, 15vw, 98px); font-weight: 900; line-height: 1;
+    color: #fff;
+  }
+  #calibDir {
+    font-size: clamp(32px, 11.5vw, 82px); font-weight: 900; letter-spacing: 0.015em;
+    white-space: nowrap; line-height: 1.05;
+  }
+  #calibCue {
+    font-size: clamp(13px, 3.6vw, 18px); font-weight: 700; line-height: 1.3;
+    color: #dbe7f5; max-width: 34ch;
+  }
+  #calibDiagram {
+    width: min(40vw, 180px); padding: 14px; flex: 0 0 auto;
+  }
+  #calibFrame {
+    position: relative; width: 100%; aspect-ratio: 4 / 3;
+    border: 3px solid #dbe7f5; border-radius: 8px;
+    background: rgba(84, 183, 255, 0.08);
+  }
+  .calibPoint {
+    position: absolute; width: 11px; height: 11px; border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: #3b4d66; border: 2px solid #6f85a3;
+    box-shadow: 0 0 0 2px rgba(0,0,0,0.45);
+  }
+  .calibPoint.center { left: 50%; top: 50%; }
+  .calibPoint.tl { left: 0; top: 0; }
+  .calibPoint.tr { left: 100%; top: 0; }
+  .calibPoint.br { left: 100%; top: 100%; }
+  .calibPoint.bl { left: 0; top: 100%; }
+  .calibPoint.done {
+    background: #7ef0a2; border-color: #c9ffe0; opacity: 0.78;
+  }
+  .calibPoint.active {
+    width: 28px; height: 28px; background: rgba(255, 207, 92, 0.25);
+    border: 4px solid #ffffff; opacity: 1;
+    box-shadow: 0 0 0 4px rgba(0,0,0,0.55), 0 0 22px 7px #ffcf5c;
+    animation: calibPulse 1.1s ease-in-out infinite;
+  }
+  @keyframes calibPulse {
+    0%, 100% { box-shadow: 0 0 0 4px rgba(0,0,0,0.55), 0 0 14px 4px #ffcf5c; }
+    50% { box-shadow: 0 0 0 4px rgba(0,0,0,0.55), 0 0 26px 10px #ffcf5c; }
+  }
+  #calibFeedback {
+    min-height: 1.25em; font-size: clamp(13px, 3.8vw, 18px); font-weight: 900;
+    line-height: 1.25; max-width: 34ch;
+  }
+  #calibFeedback.error { color: #ffb4a2; }
+  #calibFeedback.ok { color: var(--ok); }
+  #app.calibrating #firepad {
+    flex: 0 0 auto; width: 100%;
+    height: clamp(84px, 15vh, 122px); min-height: 84px;
+    margin-top: auto; border-radius: 22px;
+    font-size: clamp(28px, 9vw, 54px); letter-spacing: 0.07em;
+  }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; text-align: center;
+    padding:
+      calc(env(safe-area-inset-top, 0px) + 18px)
+      max(18px, env(safe-area-inset-right, 0px))
+      calc(env(safe-area-inset-bottom, 0px) + 18px)
+      max(18px, env(safe-area-inset-left, 0px));
+    background: rgba(6, 9, 14, 0.97);
+  }
+  .overlay h1 {
+    margin: 0; font-size: clamp(23px, 7.4vw, 44px); font-weight: 900;
+    letter-spacing: 0.03em; color: #ffcf5c; line-height: 1.15;
+  }
+  .overlay p {
+    margin: 0; font-size: clamp(14px, 4vw, 19px); font-weight: 600;
+    color: #c6d4e6; max-width: 32ch; line-height: 1.4;
+  }
+  .tapbtn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 64px; padding: 20px 22px; border-radius: 18px;
+    border: 3px solid #ffcf5c; background: #3a2b08; color: #ffe7a3;
+    font: inherit; font-size: clamp(18px, 5.4vw, 28px); font-weight: 900; letter-spacing: 0.04em;
+    max-width: 100%; cursor: pointer; touch-action: manipulation;
+    -webkit-appearance: none; appearance: none;
+  }
+  .tapbtn:active { transform: scale(0.98); }
+  .tapbtn.disabled { opacity: 0.55; border-color: #6b5a1f; }
+  .trouble {
+    width: 100%; max-width: 36ch; text-align: left; color: #b9c9dc;
+    font-size: 13px; line-height: 1.45;
+    background: #101722; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px;
+  }
+  .trouble summary { cursor: pointer; font-weight: 800; color: #dbe7f5; padding: 2px 0; }
+  .trouble ul { margin: 8px 0 2px; padding-left: 18px; }
+  .trouble li { margin-bottom: 5px; }
+
+  /* Short phones: keep FIRE large and CAPTURE separated from the top
+     secondary controls without clipping safe areas. */
+  @media (max-height: 680px) {
+    #status { padding: 7px 8px 6px; border-radius: 13px; }
+    #modeBadge { margin-top: 4px; padding: 3px 8px; }
+    #prompt { margin-top: 5px; font-size: clamp(15px, 4.4vw, 22px); }
+    #chips { margin-top: 5px; gap: 4px; }
+    #aimreadout { margin-top: 4px; }
+    #instructions { margin-top: 4px; font-size: 11px; }
+    #calibDiagram { width: min(30vw, 140px); padding: 10px; }
+    #calibArrow { font-size: clamp(34px, 12vw, 72px); }
+    #calibDir { font-size: clamp(26px, 9.5vw, 62px); }
+    #calibPanel { gap: 5px; }
+  }
+  @media (max-height: 590px) {
+    #instructions { display: none; }
+    #firepad { min-height: 88px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="pairGate" class="overlay hidden">
+  <h1 id="pairTitle">SCAN QR FROM MAC TERMINAL</h1>
+  <p id="pairDetail">Open the secure link shown next to the QR code in the terminal.</p>
+</div>
+
+<div id="motionGate" class="overlay hidden">
+  <button id="gateBadge" class="tapbtn" type="button">ENABLE MOTION — TAP HERE</button>
+  <h1 id="gateTitle"></h1>
+  <p id="gateHint"></p>
+  <details id="gateTrouble" class="trouble">
+    <summary>Troubleshooting</summary>
+    <ul>
+      <li><b>HTTPS required:</b> open the secure HTTPS link from the terminal QR code (rescan the QR from the Mac dashboard); a plain http link cannot use motion sensors.</li>
+      <li><b>Permission denied:</b> allow Motion &amp; Orientation access when prompted, then rescan the QR from the Mac dashboard and tap ENABLE MOTION again. Reloading this page alone loses the pairing link.</li>
+      <li><b>No readings or sensor stale:</b> use Safari or Chrome on a real phone over HTTPS, keep the page in front, hold the phone flat with the screen up like a remote, and rescan the QR from the Mac dashboard before retrying.</li>
+      <li><b>No sensor on this device:</b> a real phone with a gyroscope is required.</li>
+    </ul>
+  </details>
+</div>
+
+<div id="app">
+  <div id="status">
+    <div id="gameLine">NOT CONNECTED</div>
+    <div id="modeBadge" class="hidden">TEST MODE — CALIBRATION ONLY</div>
+    <div id="prompt" class="empty">Connecting…</div>
+    <div id="chips">
+      <span class="chip" id="chipConn">WS: connecting</span>
+      <span class="chip" id="chipActive">MAME INACTIVE</span>
+      <span class="chip" id="chipSensor">SENSOR OFF</span>
+      <span class="chip" id="chipCalib">NOT CALIBRATED</span>
+    </div>
+    <div id="coverBanner" class="hidden">COVER / RELOADING</div>
+    <div id="aimreadout">x —  y —</div>
+    <div id="instructions">Hold the phone flat like a remote with the top edge aimed at the game. Tap FIRE to shoot. Point DOWN past the bottom edge of the game image to take cover and reload — raise back to the bottom edge to release. CENTER re-aims without rescaling; RECALIBRATE captures center, then the four corners.</div>
+    <div id="sensorWarn" class="hidden"></div>
+  </div>
+
+  <div id="controls">
+    <button class="ctl" id="btn-center" type="button">CENTER</button>
+    <button class="ctl" id="btn-recalib" type="button">RECALIBRATE</button>
+    <button class="ctl hidden" id="btn-coin" type="button">COIN</button>
+    <button class="ctl" id="btn-unpair" type="button">UNPAIR</button>
+  </div>
+
+  <section id="calibPanel" class="hidden" aria-live="polite">
+    <div id="calibContext">PLAYER 1</div>
+    <div id="calibStep">STEP 1 OF 5</div>
+    <div id="calibWhere">
+      <span id="calibArrow" aria-hidden="true">◎</span>
+      <span id="calibDir">CENTER</span>
+    </div>
+    <div id="calibCue">Point the top of your phone at the glowing ring on the Mac.</div>
+    <div id="calibDiagram" aria-hidden="true">
+      <div id="calibFrame">
+        <span class="calibPoint center" data-point="center"></span>
+        <span class="calibPoint tl" data-point="TL"></span>
+        <span class="calibPoint tr" data-point="TR"></span>
+        <span class="calibPoint br" data-point="BR"></span>
+        <span class="calibPoint bl" data-point="BL"></span>
+      </div>
+    </div>
+    <div id="calibFeedback" class="hidden" role="status"></div>
+  </section>
+
+  <div id="firepad" role="button" aria-label="Fire">FIRE</div>
+</div>
+
+<script type="module" src="/aim.js"></script>
+</body>
+</html>
